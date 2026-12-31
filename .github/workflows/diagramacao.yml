@@ -1,0 +1,63 @@
+name: Provas de diagramacao
+
+on:
+  push:
+    branches:
+      - teste/diagramacao
+    paths:
+      - 'diagramacao/**'
+      - '.github/workflows/diagramacao.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  gerar-provas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Obter arquivos de teste
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Instalar Typst
+        uses: typst-community/setup-typst@v5
+        with:
+          typst-version: '0.15.1'
+      - name: Instalar fontes
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-liberation fonts-noto-core fonts-texgyre
+          fc-cache -f
+          typst fonts
+      - name: Gerar provas
+        working-directory: diagramacao
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          gerar() {
+            local id="$1" font="$2"
+            typst fonts | grep -Fx "$font" >/dev/null
+            typst compile --input "font=$font" --input margins=fixed prova.typ "output/$id-fixas.pdf"
+            typst compile --input "font=$font" --input margins=mirror prova.typ "output/$id-espelhadas.pdf"
+          }
+          gerar liberation "Liberation Serif"
+          gerar noto "Noto Serif"
+          gerar pagella "TeX Gyre Pagella"
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validar e montar comparativo
+        working-directory: diagramacao
+        run: |
+          python -m pip install --disable-pip-version-check pymupdf
+          python validar.py
+      - name: Disponibilizar PDFs de teste
+        uses: actions/upload-artifact@v4
+        with:
+          name: provas-diagramacao
+          path: diagramacao/output/
+          if-no-files-found: error
+          retention-days: 7
